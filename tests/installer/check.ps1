@@ -25,16 +25,18 @@ function Wait-Until([scriptblock]$condition) {
     }
     return $false
 }
+# Start-Process -Wait would also wait for the agent, which never ends.
+function Install { (Start-Process $Setup /S -PassThru).WaitForExit() }
 function Agent { Get-Process vcpilot-agent -ErrorAction SilentlyContinue }
 function Window { [Win.Api]::FindWindowW('vcpilot-agent', [IntPtr]::Zero) }
 function Log { Get-Content "$data\agent.log" -Raw -ErrorAction SilentlyContinue }
 
-Start-Process $Setup /S -Wait
+Install
 Check 'the agent runs after installing' (Wait-Until { (Window) -ne [IntPtr]::Zero })
 Check 'the agent starts at sign-in' ((Get-ItemProperty $run).vcpilot -eq "`"$programs\vcpilot-agent.exe`"")
 
 $first = (Agent).Id
-Start-Process $Setup /S -Wait
+Install
 Check 'installing again replaces the agent' (Wait-Until { (Window) -ne [IntPtr]::Zero -and (Agent).Id -ne $first })
 
 $logoff = [IntPtr]::new(0x80000000L)
@@ -48,8 +50,8 @@ Check 'a cancelled shutdown does nothing' ((Log) -notmatch 'shutdown handled')
 Check 'a shutdown is handled' ((Log) -match 'shutdown handled')
 Write-Host (Log)
 
-Start-Process "$programs\uninstall.exe" /S -Wait
+Start-Process "$programs\uninstall.exe" /S
 Check 'uninstalling removes the programs' (Wait-Until { -not (Test-Path $programs) })
 Check 'uninstalling stops the agent' (-not (Agent))
-Check 'uninstalling removes the saved data' (-not (Test-Path $data))
+Check 'uninstalling removes the saved data' (Wait-Until { -not (Test-Path $data) })
 Check 'uninstalling removes the sign-in entry' (-not (Get-ItemProperty $run).vcpilot)
