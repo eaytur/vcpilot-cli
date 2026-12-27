@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: eaytur/libvcpilot
+          ref: b7a65dc
+          path: build/libvcpilot
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install "conan>=2,<3"
+      - run: conan profile detect
+      - run: conan create build/libvcpilot -s compiler.cppstd=23
+      - run: conan build . -s compiler.cppstd=23 --build=missing
+      - run: build/Release/vcpilot.exe --help
