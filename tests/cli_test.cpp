@@ -70,6 +70,17 @@ TEST_CASE("set changes every monitor, or only the chosen one") {
     }
 }
 
+TEST_CASE("off turns off only the chosen monitor") {
+    Desk desk;
+    CHECK(desk({"off", "--monitor", "LS24"}) == exit_code::success);
+    CHECK(desk.small.off);
+    CHECK_FALSE(desk.large.off);
+    CHECK(desk({"off", "--monitor", "sam"}) == exit_code::failure);
+    CHECK_FALSE(desk.large.off);
+    desk.large.broken = true;
+    CHECK(desk({"off", "--monitor", "LS27"}) == exit_code::failure);
+}
+
 TEST_CASE("an exact ID wins over a longer ID that contains it") {
     Desk desk;
     desk.large.info.id = "SAM-71D9-B2-LONGER";
@@ -106,7 +117,8 @@ TEST_CASE("a wrong command line never reaches a monitor") {
         {"set", "power", "0"}, {"set", "brightness"}, {"set", "brightness", "101"},
         {"set", "brightness", "-1"}, {"set", "brightness", "5%"}, {"set", "brightness", ""},
         {"set", "brightness", "5", "6"}, {"get", "volume", "--monitor"},
-        {"get", "volume", "--monitor", ""}, {"get", "volume", "--all"}};
+        {"get", "volume", "--monitor", ""}, {"get", "volume", "--all"},
+        {"off"}, {"off", "LS27"}, {"off", "all", "--monitor", "LS27"}};
     for (const auto& args : wrong) {
         Desk desk;
         CHECK(desk(args) == exit_code::usage);

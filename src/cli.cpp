@@ -15,6 +15,7 @@ constexpr std::string_view help = R"(Control your monitors from the command line
   vcpilot list
   vcpilot get <setting> [--monitor <name>]
   vcpilot set <setting> <percent> [--monitor <name>]
+  vcpilot off --monitor <name>
 
 Settings: brightness, contrast, volume. Percent is from 0 to 100.
 
@@ -22,10 +23,13 @@ Settings: brightness, contrast, volume. Percent is from 0 to 100.
 fits only one monitor. Without it, the command applies to every monitor that
 has the setting.
 
+"off" works like the monitor's power button. You need that button to turn the
+monitor on again. A few monitors hang and need their power cord pulled.
+
 Exit codes: 0 success, 1 a monitor failed, 2 wrong command line.
 )";
 
-enum class Action { help, list, get, set };
+enum class Action { help, list, get, set, off };
 
 struct Command {
     Action action = Action::help;
@@ -90,6 +94,10 @@ Parsed<Command> parse(const std::vector<std::string_view>& args) {
     } else if (words[0] == "set") {
         command.action = Action::set;
         expected_words = 3;
+    } else if (words[0] == "off") {
+        command.action = Action::off;
+        expected_words = 1;
+        if (!command.monitor) return wrong("off needs --monitor");
     } else {
         return wrong("unknown command " + quoted(words[0]));
     }
@@ -144,6 +152,15 @@ int list(const Screens& screens, std::ostream& out) {
         const bool built_in = screen->info().kind == vcpilot::MonitorKind::built_in;
         out << label(*screen) << (built_in ? "  (laptop screen)\n" : "\n");
     }
+    return exit_code::success;
+}
+
+int turn_off(Screen& screen, std::ostream& out, std::ostream& err) {
+    if (const auto done = screen.turn_off(); !done) {
+        err << label(screen) << "  failed: " << done.error().message << '\n';
+        return exit_code::failure;
+    }
+    out << label(screen) << "  off\n";
     return exit_code::success;
 }
 
@@ -210,6 +227,7 @@ int run(const std::vector<std::string_view>& args,
             err << "vcpilot: " << match.error() << '\n';
             return exit_code::failure;
         }
+        if (command->action == Action::off) return turn_off(**match, out, err);
         chosen.push_back(*match);
     } else {
         for (const auto& screen : *screens) chosen.push_back(screen.get());

@@ -8,14 +8,19 @@
 
 enum class Setting { brightness, contrast, volume };
 
-/// What the commands need from a monitor. There is no way to send a power
-/// command from here on purpose: they can hang some monitors.
+/// What the commands need from a monitor.
 class Screen {
 public:
     virtual ~Screen() = default;
     virtual const vcpilot::MonitorInfo& info() const = 0;
     virtual vcpilot::Result<int> get(Setting setting) const = 0;
     virtual vcpilot::Result<void> set(Setting setting, int percent) = 0;
+
+    /// Reads what turn_off() needs to know, so that it is quick later.
+    virtual vcpilot::Result<void> prepare_turn_off() = 0;
+    /// Like pressing the power button. The monitor then needs its button to
+    /// come back, and some monitors hang until their power is cut.
+    virtual vcpilot::Result<void> turn_off() = 0;
 };
 
 using Screens = std::vector<std::unique_ptr<Screen>>;

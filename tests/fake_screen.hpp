@@ -10,6 +10,7 @@ struct State {
     vcpilot::MonitorInfo info;
     std::map<Setting, int> values;
     bool broken = false;
+    bool off = false;
 };
 
 class FakeScreen final : public Screen {
@@ -24,6 +25,13 @@ public:
     vcpilot::Result<void> set(Setting setting, int percent) override {
         if (auto error = check(setting)) return std::unexpected(*error);
         state_.values[setting] = percent;
+        return {};
+    }
+
+    vcpilot::Result<void> prepare_turn_off() override { return {}; }
+    vcpilot::Result<void> turn_off() override {
+        if (auto error = check(Setting::brightness)) return std::unexpected(*error);
+        state_.off = true;
         return {};
     }
 
