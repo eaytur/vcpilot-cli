@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: eaytur/libvcpilot
-          ref: b7a65dc
+          ref: v0.1.0
           path: build/libvcpilot
       - uses: actions/setup-python@v5
         with:
