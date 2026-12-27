@@ -1,0 +1,45 @@
+#include "screen.hpp"
+
+#include <utility>
+
+namespace {
+
+class ConnectedScreen final : public Screen {
+public:
+    explicit ConnectedScreen(vcpilot::Monitor monitor) : monitor_(std::move(monitor)) {}
+
+    const vcpilot::MonitorInfo& info() const override { return monitor_.info(); }
+
+    vcpilot::Result<int> get(Setting setting) const override {
+        switch (setting) {
+            case Setting::brightness: return monitor_.brightness();
+            case Setting::contrast: return monitor_.contrast();
+            case Setting::volume: return monitor_.volume();
+        }
+        std::unreachable();
+    }
+
+    vcpilot::Result<void> set(Setting setting, int percent) override {
+        switch (setting) {
+            case Setting::brightness: return monitor_.set_brightness(percent);
+            case Setting::contrast: return monitor_.set_contrast(percent);
+            case Setting::volume: return monitor_.set_volume(percent);
+        }
+        std::unreachable();
+    }
+
+private:
+    vcpilot::Monitor monitor_;
+};
+
+}  // namespace
+
+vcpilot::Result<Screens> connected_screens() {
+    auto monitors = vcpilot::list_monitors();
+    if (!monitors) return std::unexpected(monitors.error());
+    Screens screens;
+    for (auto& monitor : *monitors) {
+        screens.push_back(std::make_unique<ConnectedScreen>(std::move(monitor)));
+    }
+    return screens;
+}
