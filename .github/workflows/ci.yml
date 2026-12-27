@@ -24,5 +24,5 @@ jobs:
       - run: pip install "conan>=2,<3"
       - run: conan profile detect
       - run: conan create build/libvcpilot -s compiler.cppstd=23
-      - run: conan build . -s compiler.cppstd=23 --build=missing
+      - run: conan build . -s compiler.cppstd=23
       - run: build/Release/vcpilot.exe --help

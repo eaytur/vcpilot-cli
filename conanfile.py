@@ -16,9 +16,6 @@ class VcpilotCliConan(ConanFile):
     def requirements(self):
         self.requires("libvcpilot/0.1.0")
 
-    def build_requirements(self):
-        self.test_requires("catch2/3.8.1")
-
     def layout(self):
         cmake_layout(self)
 

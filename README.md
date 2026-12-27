@@ -32,7 +32,7 @@ conan create . -s compiler.cppstd=23
 Then, in this repository:
 
 ```
-conan build . -s compiler.cppstd=23 --build=missing
+conan build . -s compiler.cppstd=23
 ```
 
 This also runs the unit tests, which use simulated monitors. The program is
