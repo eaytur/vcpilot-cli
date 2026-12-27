@@ -37,7 +37,8 @@ constexpr int restore_attempts = 40;  // two minutes, for monitors that wake slo
 
 std::optional<std::filesystem::path> data_folder() {
     std::array<wchar_t, 32768> base{};
-    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", base.data(), base.size());
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", base.data(),
+                                                  static_cast<DWORD>(base.size()));
     if (length == 0 || length >= base.size()) return std::nullopt;
     auto folder = std::filesystem::path(base.data()) / L"vcpilot";
     std::error_code error;
