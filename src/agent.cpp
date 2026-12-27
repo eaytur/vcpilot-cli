@@ -1,10 +1,10 @@
-// Runs hidden from sign-in on. It dims the external monitors when Windows shuts
-// down or restarts, and restores them at the next sign-in.
+// Runs hidden from sign-in on. It turns the external monitors off when Windows
+// shuts down or restarts.
 //
 // It has to be a program with a window: scheduled tasks and services are not
 // told in time, or cannot reach the monitors from outside the user's session.
 
-#include "dimmer.hpp"
+#include "screen.hpp"
 
 #ifndef UNICODE
 #  define UNICODE
@@ -23,17 +23,20 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
+#include <vector>
 
 namespace {
 
 constexpr wchar_t window_class[] = L"vcpilot-agent";
-constexpr UINT_PTR restore_timer = 1;
-constexpr UINT restore_interval_ms = 3000;
-constexpr int restore_attempts = 40;  // two minutes, for monitors that wake slowly
+constexpr UINT_PTR prepare_timer = 1;
+constexpr UINT prepare_interval_ms = 3000;
+constexpr int prepare_attempts = 40;  // two minutes, for monitors that wake slowly
 
 std::optional<std::filesystem::path> data_folder() {
     std::array<wchar_t, 32768> base{};
@@ -50,8 +53,7 @@ std::optional<std::filesystem::path> data_folder() {
 class Agent {
 public:
     explicit Agent(const std::filesystem::path& folder)
-        : log_file_(folder / L"agent.log"),
-          dimmer_(folder / L"brightness.txt", [this](const std::string& line) { log(line); }) {
+        : log_file_(folder / L"agent.log") {
         std::error_code ignored;
         if (std::filesystem::file_size(log_file_, ignored) > 100'000 && !ignored) {
             std::filesystem::remove(log_file_, ignored);
@@ -69,7 +71,7 @@ public:
                                   instance, this);
         if (!window_) return false;
         log("started");
-        restore_soon();
+        prepare_soon();
         return true;
     }
 
@@ -90,7 +92,7 @@ private:
         const bool stays_on = (narrow & (ENDSESSION_LOGOFF | ENDSESSION_CLOSEAPP)) != 0;
         switch (message) {
             case WM_QUERYENDSESSION:
-                if (!stays_on) ShutdownBlockReasonCreate(window, L"Dimming the monitors");
+                if (!stays_on) ShutdownBlockReasonCreate(window, L"Turning the monitors off");
                 return TRUE;
             case WM_ENDSESSION:
                 // Only now is it certain: until here another program could cancel.
@@ -99,10 +101,10 @@ private:
                 return 0;
             case WM_DISPLAYCHANGE:
                 screens_.clear();
-                restore_soon();
+                prepare_soon();
                 return 0;
             case WM_TIMER:
-                if (wide == restore_timer) restore();
+                if (wide == prepare_timer) prepare();
                 return 0;
             case WM_DESTROY:
                 PostQuitMessage(0);
@@ -114,25 +116,42 @@ private:
 
     void shut_down() {
         const auto begin = std::chrono::steady_clock::now();
-        KillTimer(window_, restore_timer);
+        KillTimer(window_, prepare_timer);
         if (screens_.empty()) find_screens();
-        dimmer_.dim(screens_);
+        turn_off_all();
         const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - begin);
         log(std::format("shutdown handled in {} ms", took.count()));
     }
 
-    void restore_soon() {
-        attempts_left_ = restore_attempts;
-        SetTimer(window_, restore_timer, restore_interval_ms, nullptr);
+    /// All at once, because Windows allows only a few seconds at shutdown.
+    void turn_off_all() {
+        std::vector<std::jthread> threads;
+        for (const auto& screen : screens_) {
+            if (screen->info().kind != vcpilot::MonitorKind::external) continue;
+            threads.emplace_back([this, &screen] {
+                const auto done = screen->turn_off();
+                log(screen->info().id + (done ? ": off" : ": failed, " + done.error().message));
+            });
+        }
     }
 
-    /// Also keeps the list of monitors ready, which saves time at shutdown.
-    void restore() {
+    void prepare_soon() {
+        attempts_left_ = prepare_attempts;
+        SetTimer(window_, prepare_timer, prepare_interval_ms, nullptr);
+    }
+
+    /// Asks the monitors now what would take too long during a shutdown.
+    void prepare() {
         find_screens();
-        if ((dimmer_.restore(screens_) && !screens_.empty()) || --attempts_left_ <= 0) {
-            KillTimer(window_, restore_timer);
+        bool ready = !screens_.empty();
+        for (const auto& screen : screens_) {
+            if (screen->info().kind == vcpilot::MonitorKind::external) {
+                ready = screen->prepare_turn_off().has_value() && ready;
+            }
         }
+        if (ready) log("ready");
+        if (ready || --attempts_left_ <= 0) KillTimer(window_, prepare_timer);
     }
 
     void find_screens() {
@@ -146,6 +165,7 @@ private:
     }
 
     void log(const std::string& line) {
+        const std::lock_guard lock(log_mutex_);
         SYSTEMTIME now{};
         GetLocalTime(&now);
         std::ofstream(log_file_, std::ios::app)
@@ -154,7 +174,7 @@ private:
     }
 
     std::filesystem::path log_file_;
-    Dimmer dimmer_;
+    std::mutex log_mutex_;
     Screens screens_;
     HWND window_ = nullptr;
     int attempts_left_ = 0;
