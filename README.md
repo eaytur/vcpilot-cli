@@ -20,6 +20,21 @@ vcpilot set volume 20 --monitor LS27
 - **There are no power commands**, because they can hang some monitors until
   their power is cut.
 
+## Dim at shutdown
+
+The installer also starts a small hidden program, `vcpilot-agent.exe`, at every
+sign-in. When Windows shuts down or restarts, it sets the brightness of the
+external monitors to 0. At the next sign-in it restores them.
+
+- The monitors are dark, not switched off. The sign-in screen stays dim until
+  you sign in.
+- Signing out, sleep and hibernation change nothing.
+- Windows allows about five seconds at shutdown. `%LOCALAPPDATA%\vcpilot\agent.log`
+  shows what happened and how long it took.
+- To install, run `vcpilot-setup.exe`. It needs no administrator rights and puts
+  everything in `%LOCALAPPDATA%\Programs\vcpilot`. To remove it, use Settings >
+  Apps > Installed apps.
+
 ## Build
 
 You need Visual Studio 2022 or newer and Conan 2. Create the library package
@@ -37,6 +52,12 @@ conan build . -s compiler.cppstd=23
 
 This also runs the unit tests, which use simulated monitors. The program is
 `build\Release\vcpilot.exe`.
+
+To build the installer, install [NSIS](https://nsis.sourceforge.io) and run:
+
+```bat
+"%ProgramFiles(x86)%\NSIS\makensis.exe" /DBIN=%CD%\build\Release /DOUT=%CD%\build\vcpilot-setup.exe installer\vcpilot.nsi
+```
 
 ## Licence
 
