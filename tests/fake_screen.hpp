@@ -10,7 +10,8 @@ struct State {
     vcpilot::MonitorInfo info;
     std::map<Setting, int> values;
     bool broken = false;
-    bool off = false;
+    bool lacks_power = false;
+    int times_off = 0;
 };
 
 class FakeScreen final : public Screen {
@@ -31,7 +32,10 @@ public:
     vcpilot::Result<void> prepare_turn_off() override { return {}; }
     vcpilot::Result<void> turn_off() override {
         if (auto error = check(Setting::brightness)) return std::unexpected(*error);
-        state_.off = true;
+        if (state_.lacks_power) {
+            return std::unexpected(vcpilot::Error{vcpilot::Errc::not_supported, {}, "unsupported"});
+        }
+        ++state_.times_off;
         return {};
     }
 

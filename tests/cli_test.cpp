@@ -73,10 +73,10 @@ TEST_CASE("set changes every monitor, or only the chosen one") {
 TEST_CASE("off turns off only the chosen monitor") {
     Desk desk;
     CHECK(desk({"off", "--monitor", "LS24"}) == exit_code::success);
-    CHECK(desk.small.off);
-    CHECK_FALSE(desk.large.off);
+    CHECK(desk.small.times_off == 1);
+    CHECK(desk.large.times_off == 0);
     CHECK(desk({"off", "--monitor", "sam"}) == exit_code::failure);
-    CHECK_FALSE(desk.large.off);
+    CHECK(desk.large.times_off == 0);
     desk.large.broken = true;
     CHECK(desk({"off", "--monitor", "LS27"}) == exit_code::failure);
 }

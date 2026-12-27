@@ -31,6 +31,10 @@ public:
     vcpilot::Result<void> prepare_turn_off() override {
         const auto supported = monitor_.supports(vcpilot::Feature::power);
         if (!supported) return std::unexpected(supported.error());
+        if (!*supported) {
+            return std::unexpected(vcpilot::Error{vcpilot::Errc::not_supported, {},
+                                                  info().id + " offers no power control"});
+        }
         return {};
     }
 

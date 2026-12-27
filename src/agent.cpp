@@ -5,6 +5,7 @@
 // told in time, or cannot reach the monitors from outside the user's session.
 
 #include "screen.hpp"
+#include "turn_off.hpp"
 
 #ifndef UNICODE
 #  define UNICODE
@@ -27,9 +28,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
-#include <vector>
 
 namespace {
 
@@ -118,22 +117,11 @@ private:
         const auto begin = std::chrono::steady_clock::now();
         KillTimer(window_, prepare_timer);
         if (screens_.empty()) find_screens();
-        turn_off_all();
+        turn_off_all(std::move(screens_), connected_screens,
+                     [this](const std::string& line) { log(line); });
         const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - begin);
         log(std::format("shutdown handled in {} ms", took.count()));
-    }
-
-    /// All at once, because Windows allows only a few seconds at shutdown.
-    void turn_off_all() {
-        std::vector<std::jthread> threads;
-        for (const auto& screen : screens_) {
-            if (screen->info().kind != vcpilot::MonitorKind::external) continue;
-            threads.emplace_back([this, &screen] {
-                const auto done = screen->turn_off();
-                log(screen->info().id + (done ? ": off" : ": failed, " + done.error().message));
-            });
-        }
     }
 
     void prepare_soon() {

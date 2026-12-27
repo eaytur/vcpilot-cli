@@ -5,10 +5,11 @@ project(vcpilot-cli VERSION 0.1.0 LANGUAGES CXX
 option(VCPILOT_CLI_BUILD_TESTS "Build the unit tests" ON)
 
 find_package(vcpilot CONFIG REQUIRED)
+find_package(Threads REQUIRED)
 
-add_library(cli STATIC src/cli.cpp src/screen.cpp)
+add_library(cli STATIC src/cli.cpp src/screen.cpp src/turn_off.cpp)
 target_include_directories(cli PUBLIC src)
-target_link_libraries(cli PUBLIC vcpilot::vcpilot)
+target_link_libraries(cli PUBLIC vcpilot::vcpilot Threads::Threads)
 
 add_executable(vcpilot-cli src/main.cpp)
 set_target_properties(vcpilot-cli PROPERTIES OUTPUT_NAME vcpilot)
@@ -34,7 +35,7 @@ if(VCPILOT_CLI_BUILD_TESTS)
         list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
     endif()
     include(Catch)
-    add_executable(cli_tests tests/cli_test.cpp)
+    add_executable(cli_tests tests/cli_test.cpp tests/turn_off_test.cpp)
     target_link_libraries(cli_tests PRIVATE cli Catch2::Catch2WithMain)
     catch_discover_tests(cli_tests DISCOVERY_MODE PRE_TEST)
 endif()
