@@ -1,8 +1,8 @@
 // Runs hidden from sign-in on. It turns the external monitors off when Windows
 // shuts down or restarts.
 //
-// It has to be a program with a window: scheduled tasks and services are not
-// told in time, or cannot reach the monitors from outside the user's session.
+// A program with a window can make Windows wait for a few seconds at shutdown,
+// and runs in the user's session, where the monitors can be reached.
 
 #include "screen.hpp"
 #include "turn_off.hpp"
@@ -52,8 +52,7 @@ std::optional<std::filesystem::path> data_folder() {
 
 class Agent {
 public:
-    explicit Agent(const std::filesystem::path& folder)
-        : log_file_(folder / L"agent.log") {
+    explicit Agent(const std::filesystem::path& folder) : log_file_(folder / L"agent.log") {
         std::error_code ignored;
         if (std::filesystem::file_size(log_file_, ignored) > 100'000 && !ignored) {
             std::filesystem::remove(log_file_, ignored);
@@ -76,28 +75,26 @@ public:
     }
 
 private:
-    static LRESULT CALLBACK receive(HWND window, UINT message, WPARAM wide, LPARAM narrow) {
+    static LRESULT CALLBACK receive(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
         if (message == WM_NCCREATE) {
-            const auto* create = reinterpret_cast<CREATESTRUCTW*>(narrow);
+            const auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
             SetWindowLongPtrW(window, GWLP_USERDATA,
                               reinterpret_cast<LONG_PTR>(create->lpCreateParams));
         }
         auto* agent = reinterpret_cast<Agent*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-        return agent ? agent->handle(window, message, wide, narrow)
-                     : DefWindowProcW(window, message, wide, narrow);
+        return agent ? agent->handle(window, message, wparam, lparam)
+                     : DefWindowProcW(window, message, wparam, lparam);
     }
 
-    LRESULT handle(HWND window, UINT message, WPARAM wide, LPARAM narrow) {
+    LRESULT handle(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
         switch (message) {
             case WM_QUERYENDSESSION:
-                log(std::format("Windows asks to end the session, flags {:#x}",
-                                static_cast<std::uint32_t>(narrow)));
-                if (!stays_on(narrow)) ShutdownBlockReasonCreate(window, L"Turning the monitors off");
+                log("Windows asks to end the session" + describe(lparam));
+                if (!stays_on(lparam)) ShutdownBlockReasonCreate(window, L"Turning the monitors off");
                 return TRUE;
             case WM_ENDSESSION:
-                log(std::format("the session {}, flags {:#x}", wide ? "ends" : "goes on",
-                                static_cast<std::uint32_t>(narrow)));
-                if (wide && !stays_on(narrow)) shut_down();
+                log((wparam ? "the session ends" : "the session goes on") + describe(lparam));
+                if (wparam && !stays_on(lparam)) shut_down();
                 ShutdownBlockReasonDestroy(window);
                 return 0;
             case WM_DISPLAYCHANGE:
@@ -105,14 +102,18 @@ private:
                 prepare_soon();
                 return 0;
             case WM_TIMER:
-                if (wide == prepare_timer) prepare();
+                if (wparam == prepare_timer) prepare();
                 return 0;
             case WM_DESTROY:
                 PostQuitMessage(0);
                 return 0;
             default:
-                return DefWindowProcW(window, message, wide, narrow);
+                return DefWindowProcW(window, message, wparam, lparam);
         }
+    }
+
+    static std::string describe(LPARAM flags) {
+        return std::format(", flags {:#x}", static_cast<std::uint32_t>(flags));
     }
 
     /// Signing out keeps the PC on, and so does an installer that asks programs
