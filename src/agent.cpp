@@ -1,0 +1,196 @@
+// Runs hidden from sign-in on. It dims the external monitors when Windows shuts
+// down or restarts, and restores them at the next sign-in.
+//
+// It has to be a program with a window: scheduled tasks and services are not
+// told in time, or cannot reach the monitors from outside the user's session.
+
+#include "dimmer.hpp"
+
+#ifndef UNICODE
+#  define UNICODE
+#endif
+#ifndef NOMINMAX
+#  define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#  define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
+#include <array>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+
+namespace {
+
+constexpr wchar_t window_class[] = L"vcpilot-agent";
+constexpr UINT_PTR restore_timer = 1;
+constexpr UINT restore_interval_ms = 3000;
+constexpr int restore_attempts = 40;  // two minutes, for monitors that wake slowly
+
+std::optional<std::filesystem::path> data_folder() {
+    std::array<wchar_t, 32768> base{};
+    const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", base.data(), base.size());
+    if (length == 0 || length >= base.size()) return std::nullopt;
+    auto folder = std::filesystem::path(base.data()) / L"vcpilot";
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    if (error) return std::nullopt;
+    return folder;
+}
+
+class Agent {
+public:
+    explicit Agent(const std::filesystem::path& folder)
+        : log_file_(folder / L"agent.log"),
+          dimmer_(folder / L"brightness.txt", [this](const std::string& line) { log(line); }) {
+        std::error_code ignored;
+        if (std::filesystem::file_size(log_file_, ignored) > 100'000 && !ignored) {
+            std::filesystem::remove(log_file_, ignored);
+        }
+    }
+
+    bool start(HINSTANCE instance) {
+        WNDCLASSW type{};
+        type.lpfnWndProc = receive;
+        type.hInstance = instance;
+        type.lpszClassName = window_class;
+        if (!RegisterClassW(&type)) return false;
+        // A message-only window would not be told about a shutdown.
+        window_ = CreateWindowExW(0, window_class, L"vcpilot", 0, 0, 0, 0, 0, nullptr, nullptr,
+                                  instance, this);
+        if (!window_) return false;
+        log("started");
+        restore_soon();
+        return true;
+    }
+
+private:
+    static LRESULT CALLBACK receive(HWND window, UINT message, WPARAM wide, LPARAM narrow) {
+        if (message == WM_NCCREATE) {
+            const auto* create = reinterpret_cast<CREATESTRUCTW*>(narrow);
+            SetWindowLongPtrW(window, GWLP_USERDATA,
+                              reinterpret_cast<LONG_PTR>(create->lpCreateParams));
+        }
+        auto* agent = reinterpret_cast<Agent*>(GetWindowLongPtrW(window, GWLP_USERDATA));
+        return agent ? agent->handle(window, message, wide, narrow)
+                     : DefWindowProcW(window, message, wide, narrow);
+    }
+
+    LRESULT handle(HWND window, UINT message, WPARAM wide, LPARAM narrow) {
+        // Signing out, or an installer that asks programs to close, keeps the PC on.
+        const bool stays_on = (narrow & (ENDSESSION_LOGOFF | ENDSESSION_CLOSEAPP)) != 0;
+        switch (message) {
+            case WM_QUERYENDSESSION:
+                if (!stays_on) ShutdownBlockReasonCreate(window, L"Dimming the monitors");
+                return TRUE;
+            case WM_ENDSESSION:
+                // Only now is it certain: until here another program could cancel.
+                if (wide && !stays_on) shut_down();
+                ShutdownBlockReasonDestroy(window);
+                return 0;
+            case WM_DISPLAYCHANGE:
+                screens_.clear();
+                restore_soon();
+                return 0;
+            case WM_TIMER:
+                if (wide == restore_timer) restore();
+                return 0;
+            case WM_DESTROY:
+                PostQuitMessage(0);
+                return 0;
+            default:
+                return DefWindowProcW(window, message, wide, narrow);
+        }
+    }
+
+    void shut_down() {
+        const auto begin = std::chrono::steady_clock::now();
+        KillTimer(window_, restore_timer);
+        if (screens_.empty()) find_screens();
+        dimmer_.dim(screens_);
+        const auto took = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - begin);
+        log(std::format("shutdown handled in {} ms", took.count()));
+    }
+
+    void restore_soon() {
+        attempts_left_ = restore_attempts;
+        SetTimer(window_, restore_timer, restore_interval_ms, nullptr);
+    }
+
+    /// Also keeps the list of monitors ready, which saves time at shutdown.
+    void restore() {
+        find_screens();
+        if ((dimmer_.restore(screens_) && !screens_.empty()) || --attempts_left_ <= 0) {
+            KillTimer(window_, restore_timer);
+        }
+    }
+
+    void find_screens() {
+        auto found = connected_screens();
+        if (found) {
+            screens_ = std::move(*found);
+        } else {
+            screens_.clear();
+            log("listing the monitors failed, " + found.error().message);
+        }
+    }
+
+    void log(const std::string& line) {
+        SYSTEMTIME now{};
+        GetLocalTime(&now);
+        std::ofstream(log_file_, std::ios::app)
+            << std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}  {}\n", now.wYear, now.wMonth,
+                           now.wDay, now.wHour, now.wMinute, now.wSecond, line);
+    }
+
+    std::filesystem::path log_file_;
+    Dimmer dimmer_;
+    Screens screens_;
+    HWND window_ = nullptr;
+    int attempts_left_ = 0;
+};
+
+/// Closes the running agent and waits until its file can be replaced.
+int quit_running() {
+    const HWND window = FindWindowW(window_class, nullptr);
+    if (!window) return EXIT_SUCCESS;
+    DWORD id = 0;
+    GetWindowThreadProcessId(window, &id);
+    const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, id);
+    PostMessageW(window, WM_CLOSE, 0, 0);
+    if (!process) return EXIT_FAILURE;
+    const DWORD result = WaitForSingleObject(process, 15000);
+    CloseHandle(process);
+    return result == WAIT_OBJECT_0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+}  // namespace
+
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR arguments, int) {
+    if (std::string_view(arguments) == "--quit") return quit_running();
+
+    CreateMutexW(nullptr, FALSE, L"Local\\vcpilot-agent");
+    if (GetLastError() == ERROR_ALREADY_EXISTS) return EXIT_SUCCESS;
+
+    const auto folder = data_folder();
+    if (!folder) return EXIT_FAILURE;
+
+    // Be told after other programs, so that one of them can still cancel the
+    // shutdown while the monitors are bright.
+    SetProcessShutdownParameters(0x100, 0);
+
+    Agent agent(*folder);
+    if (!agent.start(instance)) return EXIT_FAILURE;
+    MSG message{};
+    while (GetMessageW(&message, nullptr, 0, 0) > 0) DispatchMessageW(&message);
+    return EXIT_SUCCESS;
+}
