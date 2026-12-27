@@ -20,6 +20,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <format>
@@ -87,15 +88,16 @@ private:
     }
 
     LRESULT handle(HWND window, UINT message, WPARAM wide, LPARAM narrow) {
-        // Signing out, or an installer that asks programs to close, keeps the PC on.
-        const bool stays_on = (narrow & (ENDSESSION_LOGOFF | ENDSESSION_CLOSEAPP)) != 0;
         switch (message) {
             case WM_QUERYENDSESSION:
-                if (!stays_on) ShutdownBlockReasonCreate(window, L"Turning the monitors off");
+                log(std::format("Windows asks to end the session, flags {:#x}",
+                                static_cast<std::uint32_t>(narrow)));
+                if (!stays_on(narrow)) ShutdownBlockReasonCreate(window, L"Turning the monitors off");
                 return TRUE;
             case WM_ENDSESSION:
-                // Only now is it certain: until here another program could cancel.
-                if (wide && !stays_on) shut_down();
+                log(std::format("the session {}, flags {:#x}", wide ? "ends" : "goes on",
+                                static_cast<std::uint32_t>(narrow)));
+                if (wide && !stays_on(narrow)) shut_down();
                 ShutdownBlockReasonDestroy(window);
                 return 0;
             case WM_DISPLAYCHANGE:
@@ -111,6 +113,13 @@ private:
             default:
                 return DefWindowProcW(window, message, wide, narrow);
         }
+    }
+
+    /// Signing out keeps the PC on, and so does an installer that asks programs
+    /// to close. Windows can use the same flag as the installer in a shutdown.
+    static bool stays_on(LPARAM flags) {
+        if (flags & ENDSESSION_LOGOFF) return true;
+        return (flags & ENDSESSION_CLOSEAPP) && !GetSystemMetrics(SM_SHUTTINGDOWN);
     }
 
     void shut_down() {
@@ -193,9 +202,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR arguments, int) {
     const auto folder = data_folder();
     if (!folder) return EXIT_FAILURE;
 
-    // Be told after other programs, so that one of them can still cancel the
-    // shutdown while the monitors are bright.
-    SetProcessShutdownParameters(0x100, 0);
+    // Be told before other programs. One that hangs could otherwise use up the
+    // time, or make Windows end this one without a word.
+    SetProcessShutdownParameters(0x3FF, 0);
 
     Agent agent(*folder);
     if (!agent.start(instance)) return EXIT_FAILURE;
