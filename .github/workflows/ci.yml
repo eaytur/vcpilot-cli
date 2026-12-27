@@ -24,17 +24,7 @@ jobs:
           python-version: "3.13"
       - run: pip install "conan>=2,<3"
       - run: conan profile detect
-      - run: conan create build/libvcpilot -s compiler.cppstd=23 -s compiler.runtime=static
-      - run: conan build . -s compiler.cppstd=23 -s compiler.runtime=static
+      - run: conan create build/libvcpilot -s compiler.cppstd=23
+      - run: conan build . -s compiler.cppstd=23
       - run: build/Release/vcpilot.exe --help
-      - run: choco install nsis --yes --no-progress
-      - run: >
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
-          "/DBIN=$pwd\build\Release" "/DOUT=$pwd\build\vcpilot-setup.exe"
-          installer\vcpilot.nsi
-      - run: tests/installer/check.ps1 build\vcpilot-setup.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vcpilot-setup
-          path: build/vcpilot-setup.exe
-          if-no-files-found: error
+      - run: tests/install_check.ps1

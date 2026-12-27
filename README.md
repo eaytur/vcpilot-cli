@@ -23,7 +23,7 @@ vcpilot set volume 20 --monitor LS27
 
 ## Turn off at shutdown
 
-The installer also starts a small hidden program, `vcpilot-agent.exe`, at every
+`install.bat` also starts a small hidden program, `vcpilot-agent.exe`, at every
 sign-in. When Windows shuts down or restarts, it turns the external monitors off.
 
 - You turn the monitors on again with their buttons, also after a restart,
@@ -31,9 +31,8 @@ sign-in. When Windows shuts down or restarts, it turns the external monitors off
 - Signing out, sleep and hibernation change nothing.
 - Windows allows about five seconds at shutdown. `%LOCALAPPDATA%\vcpilot\agent.log`
   shows what happened and how long it took.
-- To install, run `vcpilot-setup.exe`. It needs no administrator rights and puts
-  everything in `%LOCALAPPDATA%\Programs\vcpilot`. To remove it, use Settings >
-  Apps > Installed apps.
+- After building, run `install.bat`. It needs no administrator rights and puts
+  everything in `%LOCALAPPDATA%\Programs\vcpilot`. `uninstall.bat` removes it.
 
 ## Build
 
@@ -52,12 +51,6 @@ conan build . -s compiler.cppstd=23
 
 This also runs the unit tests, which use simulated monitors. The program is
 `build\Release\vcpilot.exe`.
-
-To build the installer, install [NSIS](https://nsis.sourceforge.io) and run:
-
-```bat
-"%ProgramFiles(x86)%\NSIS\makensis.exe" /DBIN=%CD%\build\Release /DOUT=%CD%\build\vcpilot-setup.exe installer\vcpilot.nsi
-```
 
 ## Licence
 

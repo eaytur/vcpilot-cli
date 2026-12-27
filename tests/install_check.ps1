@@ -1,6 +1,5 @@
 # Installs, pretends that Windows shuts down, reinstalls and uninstalls.
 # Meant for the build server: it replaces an installed vcpilot.
-param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 
 $programs = "$env:LOCALAPPDATA\Programs\vcpilot"
@@ -25,8 +24,10 @@ function Wait-Until([scriptblock]$condition) {
     }
     return $false
 }
-# Start-Process -Wait would also wait for the agent, which never ends.
-function Install { (Start-Process $Setup /S -PassThru).WaitForExit() }
+function Install {
+    cmd /c "$PSScriptRoot\..\install.bat"
+    Check 'install.bat succeeds' ($LASTEXITCODE -eq 0)
+}
 function Agent { Get-Process vcpilot-agent -ErrorAction SilentlyContinue }
 function Window { [Win.Api]::FindWindowW('vcpilot-agent', [IntPtr]::Zero) }
 function Log { Get-Content "$data\agent.log" -Raw -ErrorAction SilentlyContinue }
@@ -50,7 +51,7 @@ Check 'a cancelled shutdown does nothing' ((Log) -notmatch 'shutdown handled')
 Check 'a shutdown is handled' ((Log) -match 'shutdown handled')
 Write-Host (Log)
 
-Start-Process "$programs\uninstall.exe" /S
+cmd /c "$PSScriptRoot\..\uninstall.bat"
 Check 'uninstalling removes the programs' (Wait-Until { -not (Test-Path $programs) })
 Check 'uninstalling stops the agent' (-not (Agent))
 Check 'uninstalling removes the saved data' (Wait-Until { -not (Test-Path $data) })
