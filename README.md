@@ -17,8 +17,8 @@ vcpilot set volume 20 --monitor LS27
   that has the setting.
 - **Exit codes:** 0 success, 1 a monitor could not be found, read or changed,
   2 wrong command line.
-- **`vcpilot off --monitor LS27`** works like the monitor's power button, and
-  you need that button to turn it on again. WARNING: a few monitors hang until
+- **`vcpilot off --monitor LS27`** turns a monitor fully off, or puts it in standby
+  if it has no full off. You may need its button to turn it on again. WARNING: a few monitors hang until
   their power cord is pulled, so try it on one monitor first.
 
 ## Turn off at shutdown
@@ -26,7 +26,7 @@ vcpilot set volume 20 --monitor LS27
 `install.bat` also starts a small hidden program, `vcpilot-agent.exe`, at every
 sign-in. When Windows shuts down or restarts, it turns the external monitors off.
 
-- You turn the monitors on again with their buttons, also after a restart,
+- You may have to turn the monitors on with their buttons, also after a restart,
   because Windows does not say which of the two is happening.
 - Signing out, sleep and hibernation change nothing.
 - Windows allows about five seconds at shutdown. `%LOCALAPPDATA%\vcpilot\agent.log`

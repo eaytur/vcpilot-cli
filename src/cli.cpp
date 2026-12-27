@@ -23,8 +23,8 @@ Settings: brightness, contrast, volume. Percent is from 0 to 100.
 fits only one monitor. Without it, the command applies to every monitor that
 has the setting.
 
-"off" works like the monitor's power button. You need that button to turn the
-monitor on again. A few monitors hang and need their power cord pulled.
+"off" turns a monitor fully off, or puts it in standby if it has no full off.
+You may need its button to turn it on again. A few monitors hang and need their power cord pulled.
 
 Exit codes: 0 success, 1 a monitor failed, 2 wrong command line.
 )";

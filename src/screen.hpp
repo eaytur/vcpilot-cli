@@ -18,8 +18,8 @@ public:
 
     /// Reads what turn_off() needs to know, so that it is quick later.
     virtual vcpilot::Result<void> prepare_turn_off() = 0;
-    /// Like pressing the power button. The monitor then needs its button to
-    /// come back, and some monitors hang until their power is cut.
+    /// Full off, or standby on monitors without it. The monitor may need its
+    /// button to come back, and some monitors hang until their power is cut.
     virtual vcpilot::Result<void> turn_off() = 0;
 };
 

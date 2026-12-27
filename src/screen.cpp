@@ -39,7 +39,11 @@ public:
         // monitor that is already dark. Some monitors ignore several commands in
         // a row, so first read something harmless until the monitor answers.
         if (const auto awake = monitor_.brightness(); !awake) return std::unexpected(awake.error());
-        return monitor_.power_off();
+        const auto done = monitor_.power_off();
+        if (done || done.error().code != vcpilot::Errc::not_supported) return done;
+        // Refused before anything was sent. Such monitors, for example Samsung's,
+        // offer standby instead, and disconnect just the same.
+        return monitor_.standby();
     }
 
 private:
